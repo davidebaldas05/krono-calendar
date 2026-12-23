@@ -1,0 +1,753 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>[hidden]{display:none!important}</style>
+<title>Krono Calendar</title>
+<meta name="description" content="Agenda settimanale dello studio: orari liberi, sessioni prenotate e nuove prenotazioni.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout: foglio di lavoro settimanale. Colonna oraria a sinistra, un giorno per colonna,
+   le sessioni sono blocchi sul tempo. Sotto gli 820px si vede un giorno alla volta. */
+:root {
+  --paper: #E8EBE7;
+  --panel: #F5F6F3;
+  --ink: #151D1B;
+  --ink-2: #4F5C58;
+  --rule: #C3CBC6;
+  --rule-2: #DDE2DE;
+  --rec: #C9283A;
+  --on-rec: #FFFFFF;
+  --err: #A8231B;
+  --focus: #1C5FD0;
+  --k-rec-bg: #F6D6D8; --k-rec-fg: #6B121D;
+  --k-mix-bg: #D2E3EF; --k-mix-fg: #143F5B;
+  --k-mas-bg: #E5DAF1; --k-mas-fg: #44275F;
+  --k-pro-bg: #D6E8CF; --k-pro-fg: #285019;
+  --k-alt-bg: #E2E1D8; --k-alt-fg: #3A392F;
+  --font-display: 'Big Shoulders Display', 'Arial Narrow', 'Helvetica Neue', sans-serif;
+  --font-body: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0E1312;
+    --panel: #161D1B;
+    --ink: #E7EDEA;
+    --ink-2: #9BA9A4;
+    --rule: #2E3A36;
+    --rule-2: #212B28;
+    --rec: #FF6073;
+    --on-rec: #1F0A0E;
+    --err: #FF9B92;
+    --focus: #7FB0FF;
+    --k-rec-bg: #4B1C24; --k-rec-fg: #FFCDD2;
+    --k-mix-bg: #163549; --k-mix-fg: #BFE1F7;
+    --k-mas-bg: #33254A; --k-mas-fg: #DDCCF4;
+    --k-pro-bg: #234019; --k-pro-fg: #CDEAC1;
+    --k-alt-bg: #2A2C27; --k-alt-fg: #D8D7CC;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0E1312;
+  --panel: #161D1B;
+  --ink: #E7EDEA;
+  --ink-2: #9BA9A4;
+  --rule: #2E3A36;
+  --rule-2: #212B28;
+  --rec: #FF6073;
+  --on-rec: #1F0A0E;
+  --err: #FF9B92;
+  --focus: #7FB0FF;
+  --k-rec-bg: #4B1C24; --k-rec-fg: #FFCDD2;
+  --k-mix-bg: #163549; --k-mix-fg: #BFE1F7;
+  --k-mas-bg: #33254A; --k-mas-fg: #DDCCF4;
+  --k-pro-bg: #234019; --k-pro-fg: #CDEAC1;
+  --k-alt-bg: #2A2C27; --k-alt-fg: #D8D7CC;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 15px/1.45 var(--font-body);
+  padding-block: 22px 44px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1180px; margin: 0 auto; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+.top {
+  display: flex; flex-wrap: wrap; gap: 16px 24px;
+  align-items: flex-end; justify-content: space-between;
+  padding-bottom: 16px; border-bottom: 2px solid var(--ink);
+}
+.top > div { min-width: 0; }
+.eyebrow {
+  margin: 0 0 10px;
+  font: 500 12px/1 var(--font-mono);
+  letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2);
+}
+h1 {
+  margin: 0;
+  font: 800 clamp(40px, 9vw, 68px)/.9 var(--font-display);
+  letter-spacing: .01em; text-transform: uppercase; text-wrap: balance;
+}
+.range { margin: 10px 0 0; font: 500 14px var(--font-mono); color: var(--ink-2); }
+
+.nav { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn {
+  min-height: 44px; padding: 8px 16px;
+  border: 1px solid var(--ink); border-radius: 2px;
+  background: transparent; color: var(--ink);
+  font: 500 13px var(--font-mono); letter-spacing: .06em; text-transform: uppercase;
+  cursor: pointer;
+}
+.btn:hover { background: var(--rule-2); }
+.btn.primary { background: var(--rec); border-color: var(--rec); color: var(--on-rec); font-weight: 500; }
+.btn.primary:hover { filter: brightness(1.08); background: var(--rec); }
+.btn.danger { color: var(--err); border-color: var(--err); margin-left: auto; }
+.btn[disabled] { opacity: .55; cursor: default; }
+
+.meta {
+  display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center;
+  margin-top: 14px; font: 400 13px var(--font-mono); color: var(--ink-2);
+}
+.meta strong { color: var(--ink); font-weight: 500; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw {
+  width: 12px; height: 12px; border-radius: 2px;
+  background: var(--bg-c); box-shadow: inset 0 0 0 1px var(--fg-c);
+}
+.k-rec { --bg-c: var(--k-rec-bg); --fg-c: var(--k-rec-fg); }
+.k-mix { --bg-c: var(--k-mix-bg); --fg-c: var(--k-mix-fg); }
+.k-mas { --bg-c: var(--k-mas-bg); --fg-c: var(--k-mas-fg); }
+.k-pro { --bg-c: var(--k-pro-bg); --fg-c: var(--k-pro-fg); }
+.k-alt { --bg-c: var(--k-alt-bg); --fg-c: var(--k-alt-fg); }
+
+.notice {
+  margin-top: 14px; padding: 12px 14px;
+  border: 1px dashed var(--ink-2); border-radius: 2px;
+  color: var(--ink-2); font-size: 14px;
+}
+.notice strong { color: var(--ink); font-weight: 600; }
+
+.days { display: none; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 16px; }
+.dchip {
+  position: relative; min-height: 56px; padding: 6px 2px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  border: 1px solid var(--rule); border-radius: 2px;
+  background: var(--panel); color: var(--ink); cursor: pointer; font: inherit;
+}
+.dchip .dn { font: 700 16px/1 var(--font-display); letter-spacing: .06em; text-transform: uppercase; }
+.dchip .dd { font: 500 13px/1 var(--font-mono); }
+.dchip[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.dchip .pip { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--rec); }
+.dchip.today .dd { color: var(--rec); }
+.dchip[aria-pressed="true"].today .dd { color: inherit; }
+
+.sheet {
+  display: grid;
+  grid-template-columns: 48px repeat(var(--n, 7), minmax(0, 1fr));
+  margin-top: 16px; border: 1px solid var(--ink); background: var(--panel);
+}
+.corner { border-bottom: 1px solid var(--ink); }
+.dayh {
+  min-width: 0; padding: 10px 8px 8px;
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px;
+  border-left: 1px solid var(--rule); border-bottom: 1px solid var(--ink);
+}
+.dayh .dn { font: 700 22px/1 var(--font-display); letter-spacing: .05em; text-transform: uppercase; }
+.dayh .dd { font: 500 13px var(--font-mono); color: var(--ink-2); }
+.dayh.today .dd { color: var(--rec); }
+.dayh.today .dd::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: var(--rec); }
+
+.hours { position: relative; height: calc(var(--HH) * var(--H)); }
+.hours span {
+  position: absolute; right: 6px; transform: translateY(-50%);
+  font: 400 11px/1 var(--font-mono); color: var(--ink-2);
+}
+.hours span:first-child { transform: none; top: 3px !important; }
+.col {
+  position: relative; min-width: 0; height: calc(var(--HH) * var(--H));
+  border-left: 1px solid var(--rule); cursor: cell;
+  background-image:
+    linear-gradient(to bottom, var(--rule) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--rule-2) 1px, transparent 1px);
+  background-size: 100% var(--HH), 100% calc(var(--HH) / 2);
+}
+.col.today { background-color: color-mix(in srgb, var(--rec) 5%, transparent); }
+.now { position: absolute; left: 0; right: 0; height: 0; border-top: 2px solid var(--rec); z-index: 2; pointer-events: none; }
+.now::before { content: ""; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--rec); }
+
+.ev {
+  position: absolute; left: 2px; right: 2px; z-index: 1;
+  display: flex; flex-direction: column; gap: 1px; overflow: hidden;
+  padding: 4px 7px; border: 0; border-radius: 2px; text-align: left; cursor: pointer;
+  background: var(--bg-c); color: var(--fg-c); font: inherit;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg-c) 30%, transparent);
+}
+.ev:hover { filter: brightness(.96); }
+.ev .t { font: 500 11px/1.25 var(--font-mono); opacity: .9; }
+.ev .c { font: 600 13px/1.25 var(--font-body); }
+.ev .a { font: 400 12px/1.25 var(--font-body); }
+.ev .t, .ev .c, .ev .a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev.short { flex-direction: row; align-items: center; gap: 8px; padding-block: 0; }
+.ev.short .t, .ev.short .c, .ev.short .a { flex: none; max-width: 100%; }
+.ev.short .a { flex: 0 1 auto; min-width: 0; }
+
+.foot { margin: 14px 0 0; font: 400 12px var(--font-mono); color: var(--ink-2); }
+
+.scrim {
+  position: fixed; inset: 0; z-index: 50;
+  display: flex; align-items: flex-end; justify-content: center;
+  background: color-mix(in srgb, var(--ink) 50%, transparent);
+}
+.dlg {
+  width: 100%; max-width: 460px; max-height: 100%; overflow: auto;
+  padding: 20px 20px calc(20px + env(safe-area-inset-bottom, 0px));
+  background: var(--panel); color: var(--ink);
+  border: 1px solid var(--ink); border-radius: 2px;
+}
+@media (min-width: 620px) {
+  .scrim { align-items: center; padding: 24px; }
+  .dlg { padding-bottom: 20px; }
+}
+.dlg-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+.dlg h2 { margin: 0; font: 800 30px/1 var(--font-display); letter-spacing: .02em; text-transform: uppercase; }
+.fld { margin-bottom: 14px; }
+.fld label {
+  display: block; margin-bottom: 6px;
+  font: 500 12px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2);
+}
+.fld input, .fld select {
+  width: 100%; min-height: 44px; padding: 8px 12px;
+  border: 1px solid var(--ink-2); border-radius: 2px;
+  background: var(--paper); color: var(--ink); font: 16px var(--font-body);
+}
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chips button {
+  min-height: 32px; padding: 4px 10px; border: 1px solid var(--rule); border-radius: 2px;
+  background: var(--bg-c); color: var(--fg-c); font: 500 12px var(--font-mono); cursor: pointer;
+}
+.dur { margin: -4px 0 8px; font: 400 13px var(--font-mono); color: var(--ink-2); }
+.err { min-height: 1.5em; margin: 0 0 8px; color: var(--err); font: 500 14px/1.4 var(--font-body); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+@media (max-width: 819px) {
+  .days { display: grid; }
+  .sheet { grid-template-columns: 44px minmax(0, 1fr); }
+  .dayh .dn { font-size: 26px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .btn, .ev, .dchip { transition: background-color .12s, filter .12s; }
+}
+.ev.fixed { cursor: default; }
+.ev.fixed:hover { filter: none; }
+.foot { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+.link { min-height: 44px; padding: 4px 0; border: 0; background: none; color: var(--ink-2); font: 500 12px var(--font-mono); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.hint { margin: 6px 0 0; font-size: 13px; color: var(--ink-2); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <p class="eyebrow">Krono Calendar · Sala unica</p>
+      <h1 id="wk">Settimana</h1>
+      <p class="range" id="range"></p>
+    </div>
+    <div class="nav">
+      <button class="btn" type="button" id="prev" aria-label="Settimana precedente">‹ Prec.</button>
+      <button class="btn" type="button" id="today">Oggi</button>
+      <button class="btn" type="button" id="next" aria-label="Settimana successiva">Succ. ›</button>
+      <button class="btn primary" type="button" id="new">+ Nuova sessione</button>
+    </div>
+  </header>
+
+  <div class="meta" id="meta"></div>
+  <div id="notice"></div>
+  <div class="days" id="days"></div>
+  <div class="sheet" id="sheet"></div>
+  <div class="foot"><span id="foot"></span><button class="link" type="button" id="login" hidden>Accesso studio</button></div>
+</div>
+
+<div class="scrim" id="scrim" hidden>
+  <form class="dlg" id="form" role="dialog" aria-modal="true" aria-labelledby="f-title" novalidate>
+    <div class="dlg-head">
+      <h2 id="f-title">Nuova sessione</h2>
+      <button class="btn" type="button" id="f-close">Chiudi</button>
+    </div>
+    <div class="fld">
+      <label for="f-client">Cliente</label>
+      <input id="f-client" type="text" autocomplete="off" maxlength="80">
+      <p class="hint" id="f-hint">Il nome lo vede solo lo studio. Giorno, orario e attività sono visibili a tutti.</p>
+    </div>
+    <div class="fld">
+      <label for="f-act">Attività</label>
+      <input id="f-act" type="text" autocomplete="off" maxlength="80" placeholder="Registrazione voce, mix, mastering…">
+      <div class="chips" id="chips"></div>
+    </div>
+    <div class="fld">
+      <label for="f-date">Giorno</label>
+      <input id="f-date" type="date">
+    </div>
+    <div class="row">
+      <div class="fld">
+        <label for="f-from">Dalle</label>
+        <select id="f-from"></select>
+      </div>
+      <div class="fld">
+        <label for="f-to">Alle</label>
+        <select id="f-to"></select>
+      </div>
+    </div>
+    <p class="dur" id="f-dur"></p>
+    <p class="err" id="f-err" role="alert"></p>
+    <div class="actions">
+      <button class="btn primary" type="submit" id="f-save">Salva</button>
+      <button class="btn" type="button" id="f-cancel">Annulla</button>
+      <button class="btn danger" type="button" id="f-del" hidden>Elimina</button>
+    </div>
+  </form>
+</div>
+
+<script src="config.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var DAY_START = 9, DAY_END = 24, HH = 56;
+  var DAYS = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"];
+  var MONTHS = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
+  var CATS = { rec: "Registrazione", mix: "Mix", mas: "Mastering", pro: "Prove", alt: "Altro" };
+  var CHIPS = [["rec", "Registrazione"], ["mix", "Mix"], ["mas", "Mastering"], ["pro", "Prove"]];
+  var SDK = "https://www.gstatic.com/firebasejs/13.5.1/";
+
+  function $(id) { return document.getElementById(id); }
+  function pad(n) { return String(n).padStart(2, "0"); }
+  function iso(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function parseISO(s) { var p = s.split("-").map(Number); return new Date(p[0], p[1] - 1, p[2]); }
+  function addDays(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+  function startOfWeek(d) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); return addDays(x, -((x.getDay() + 6) % 7)); }
+  function hm(m) { return pad(Math.floor(m / 60)) + ":" + pad(m % 60); }
+  function hoursFmt(min) { return String(Math.round(min / 60 * 2) / 2).replace(".", ","); }
+  function isoWeek(d) {
+    var t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
+    var y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+    return Math.ceil(((t - y0) / 864e5 + 1) / 7);
+  }
+  function catOf(a) {
+    var s = (a || "").toLowerCase();
+    if (/master/.test(s)) return "mas";
+    if (/mix/.test(s)) return "mix";
+    if (/prov|rehears|soundcheck/.test(s)) return "pro";
+    if (/registr|\brec\b|voce|voci|tracking|overdub|podcast|session/.test(s)) return "rec";
+    return "alt";
+  }
+  function h(tag, props) {
+    var e = document.createElement(tag);
+    var p = props || {};
+    for (var k in p) {
+      var v = p[k];
+      if (v == null || v === false) continue;
+      if (k === "class") e.className = v;
+      else if (k === "text") e.textContent = v;
+      else if (k.indexOf("on") === 0) e.addEventListener(k.slice(2), v);
+      else e.setAttribute(k, v === true ? "" : v);
+    }
+    for (var i = 2; i < arguments.length; i++) {
+      var kids = [].concat(arguments[i]);
+      for (var j = 0; j < kids.length; j++) {
+        var c = kids[j];
+        if (c == null || c === false) continue;
+        e.append(c.nodeType ? c : document.createTextNode(c));
+      }
+    }
+    return e;
+  }
+
+  /* ---------- archivio condiviso (Firestore) ----------
+     giorni/AAAA-MM-GG  pubblico:  slot {"840": id, "870": id}, tipo {id: attività}, ultima: id
+     clienti/id         privato:   nome, giorno
+     Ogni mezz'ora è una chiave: due prenotazioni non possono occupare la stessa. */
+  var fs = null, db = null, au = null, auth = null;
+  var ready = false, admin = false, unsub = null, unsubNames = null;
+
+  function Clash(x) { this.clash = x; }
+  function dayToItems(date, data) {
+    var slot = data && data.slot || {}, tipo = data && data.tipo || {}, out = [], cur = null;
+    for (var m = DAY_START * 60; m < DAY_END * 60; m += 30) {
+      var id = slot[m];
+      if (typeof id !== "string") { cur = null; continue; }
+      if (cur && cur.id === id) { cur.end = m + 30; continue; }
+      cur = { id: id, date: date, start: m, end: m + 30, activity: typeof tipo[id] === "string" ? tipo[id] : "Occupato" };
+      out.push(cur);
+    }
+    return out;
+  }
+  function watch(dates, cb, onErr) {
+    var q = fs.query(fs.collection(db, "giorni"), fs.where(fs.documentId(), "in", dates));
+    return fs.onSnapshot(q, { includeMetadataChanges: true }, function (snap) {
+      var items = [];
+      snap.docs.forEach(function (d) { items = items.concat(dayToItems(d.id, d.data())); });
+      cb(items, snap.metadata.fromCache);
+    }, onErr);
+  }
+  function dayRef(date) { return fs.doc(db, "giorni", date); }
+  function without(data, id) {
+    var slot = {}, tipo = {}, k;
+    for (k in data.slot) if (data.slot[k] !== id) slot[k] = data.slot[k];
+    for (k in data.tipo) if (k !== id) tipo[k] = data.tipo[k];
+    return { slot: slot, tipo: tipo, ultima: data.ultima || "" };
+  }
+  function bodyOf(snap) { return snap.exists() ? snap.data() : { slot: {}, tipo: {}, ultima: "" }; }
+
+  /* Tutto in una transazione: se nel frattempo qualcuno prende l'orario, non si salva niente. */
+  function saveItem(old, data) {
+    var id = old ? old.id : fs.doc(fs.collection(db, "clienti")).id;
+    return fs.runTransaction(db, function (tx) {
+      var moved = old && old.date !== data.date;
+      return tx.get(dayRef(data.date)).then(function (s1) {
+        return (moved ? tx.get(dayRef(old.date)) : Promise.resolve(null)).then(function (s2) {
+          var day = without(bodyOf(s1), id);
+          var clash = dayToItems(data.date, day).filter(function (x) { return data.start < x.end && data.end > x.start; })[0];
+          if (clash) throw new Clash(clash);
+          for (var m = data.start; m < data.end; m += 30) day.slot[m] = id;
+          day.tipo[id] = data.activity;
+          day.ultima = id;
+          tx.set(dayRef(data.date), day);
+          if (s2) tx.set(dayRef(old.date), without(bodyOf(s2), id));
+          tx.set(fs.doc(db, "clienti", id), { nome: data.client, giorno: data.date });
+        });
+      });
+    });
+  }
+  function deleteItem(old) {
+    return fs.runTransaction(db, function (tx) {
+      return tx.get(dayRef(old.date)).then(function (s) {
+        tx.set(dayRef(old.date), without(bodyOf(s), old.id));
+        tx.delete(fs.doc(db, "clienti", old.id));
+      });
+    });
+  }
+
+  /* ---------- stato e disegno ---------- */
+  var mq = window.matchMedia("(min-width: 820px)");
+  var state = { week: startOfWeek(new Date()), day: 0, items: [], names: {}, loaded: false, wide: mq.matches, status: "", saved: null, msg: "" };
+
+  function todayIdx() {
+    var t = new Date();
+    var i = Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()) - state.week) / 864e5);
+    return i >= 0 && i < 7 ? i : 0;
+  }
+  function rangeLabel(a, b) {
+    var left = a.getDate() + " " + MONTHS[a.getMonth()] + (a.getFullYear() !== b.getFullYear() ? " " + a.getFullYear() : "");
+    return left + " – " + b.getDate() + " " + MONTHS[b.getMonth()] + " " + b.getFullYear();
+  }
+
+  function render() {
+    var dates = [];
+    for (var i = 0; i < 7; i++) dates.push(addDays(state.week, i));
+    var todayKey = iso(new Date());
+    var by = {};
+    state.items.forEach(function (x) { (by[x.date] = by[x.date] || []).push(x); });
+    Object.keys(by).forEach(function (k) { by[k].sort(function (a, b) { return a.start - b.start; }); });
+
+    $("wk").textContent = "Settimana " + isoWeek(state.week);
+    $("range").textContent = rangeLabel(dates[0], dates[6]);
+
+    var total = 0;
+    state.items.forEach(function (x) { total += x.end - x.start; });
+    var n = state.items.length;
+    var legend = h("div", { class: "legend" });
+    Object.keys(CATS).forEach(function (k) {
+      legend.append(h("span", { class: "k-" + k }, h("i", { class: "sw" }), CATS[k]));
+    });
+    $("meta").replaceChildren(
+      h("span", null, h("strong", null, String(n)), " " + (n === 1 ? "sessione" : "sessioni") + " · ",
+        h("strong", null, hoursFmt(total) + " h"), " prenotate su " + 7 * (DAY_END - DAY_START)),
+      legend
+    );
+
+    var notice = $("notice");
+    if (!state.loaded) {
+      notice.replaceChildren(h("div", { class: "notice" }, state.status === "config" ? "L’agenda non è ancora collegata: manca la configurazione in config.js."
+        : state.status === "error" ? "Non riesco a leggere l’agenda. Controlla la connessione e ricarica la pagina." : "Carico l’agenda…"));
+    } else if (state.saved) {
+      notice.replaceChildren(h("div", { class: "notice", role: "status" },
+        h("strong", null, "Prenotazione registrata. "), state.saved));
+    } else if (n === 0) {
+      notice.replaceChildren(h("div", { class: "notice" },
+        h("strong", null, "Nessuna sessione questa settimana. "),
+        "Tocca una fascia oraria libera nel calendario oppure premi «Nuova sessione»."));
+    } else {
+      notice.replaceChildren();
+    }
+
+    $("days").replaceChildren.apply($("days"), dates.map(function (d, i) {
+      var key = iso(d), on = i === state.day;
+      return h("button", {
+        class: "dchip" + (key === todayKey ? " today" : ""), type: "button", "aria-pressed": String(on),
+        onclick: function () { state.day = i; render(); }
+      }, h("span", { class: "dn" }, DAYS[i]), h("span", { class: "dd" }, String(d.getDate())), by[key] ? h("i", { class: "pip" }) : null);
+    }));
+
+    var vis = state.wide ? dates : [dates[state.day]];
+    var sheet = $("sheet");
+    sheet.style.setProperty("--n", vis.length);
+    sheet.style.setProperty("--HH", HH + "px");
+    sheet.style.setProperty("--H", DAY_END - DAY_START);
+
+    var hours = h("div", { class: "hours" });
+    for (var hh = DAY_START; hh < DAY_END; hh++) {
+      var lab = h("span", { text: pad(hh) + ":00" });
+      lab.style.top = (hh - DAY_START) * HH + "px";
+      hours.append(lab);
+    }
+
+    var nodes = [h("div", { class: "corner" })];
+    vis.forEach(function (d) {
+      var key = iso(d), idx = Math.round((d - state.week) / 864e5);
+      nodes.push(h("div", { class: "dayh" + (key === todayKey ? " today" : "") },
+        h("span", { class: "dn" }, DAYS[idx]),
+        h("span", { class: "dd" }, d.getDate() + " " + MONTHS[d.getMonth()])));
+    });
+    nodes.push(hours);
+    vis.forEach(function (d) { nodes.push(column(d, by[iso(d)] || [], todayKey)); });
+    sheet.replaceChildren.apply(sheet, nodes);
+    renderFoot();
+  }
+
+  function column(d, list, todayKey) {
+    var key = iso(d);
+    var col = h("div", { class: "col" + (key === todayKey ? " today" : ""), "data-date": key });
+    col.addEventListener("click", function (e) {
+      if (e.target !== col) return;
+      var y = e.clientY - col.getBoundingClientRect().top;
+      var m = DAY_START * 60 + Math.floor(y / HH * 2) * 30;
+      openForm(null, { date: key, start: Math.min(m, DAY_END * 60 - 60) });
+    });
+    list.forEach(function (x) {
+      var dur = x.end - x.start, short = dur < 60;
+      var name = admin ? state.names[x.id] || "Senza nome" : null;
+      var el = h(admin ? "button" : "div", {
+        class: "ev k-" + catOf(x.activity) + (short ? " short" : "") + (admin ? "" : " fixed"),
+        type: admin && "button", role: !admin && "group",
+        "aria-label": (name ? name + ", " : "") + x.activity + ", dalle " + hm(x.start) + " alle " + hm(x.end),
+        onclick: admin && function () { openForm(x); }
+      },
+        h("span", { class: "t" }, hm(x.start) + "–" + hm(x.end)),
+        name && h("span", { class: "c" }, name),
+        h("span", { class: "a" }, x.activity));
+      el.style.top = (x.start - DAY_START * 60) / 60 * HH + 1 + "px";
+      el.style.height = dur / 60 * HH - 2 + "px";
+      col.append(el);
+    });
+    if (key === todayKey) {
+      var now = new Date(), nm = now.getHours() * 60 + now.getMinutes();
+      if (nm >= DAY_START * 60 && nm < DAY_END * 60) {
+        var line = h("div", { class: "now" });
+        line.style.top = (nm - DAY_START * 60) / 60 * HH + "px";
+        col.append(line);
+      }
+    }
+    return col;
+  }
+
+  function renderFoot() {
+    var t = state.msg ? state.msg : !ready || !state.loaded ? "" : admin ? "Accesso studio attivo: tocca una sessione per modificarla o eliminarla."
+      : "Agenda aggiornata in tempo reale. Per cambiare una prenotazione contatta lo studio.";
+    $("login").hidden = !ready;
+    $("login").textContent = auth && auth.currentUser ? "Esci" : "Accesso studio";
+    $("f-hint").hidden = admin;
+    $("foot").textContent = t;
+  }
+
+  function subscribe() {
+    if (unsub) { unsub(); unsub = null; }
+    if (unsubNames) { unsubNames(); unsubNames = null; }
+    if (!ready) return;
+    state.loaded = false; state.items = [];
+    var dates = [];
+    for (var i = 0; i < 7; i++) dates.push(iso(addDays(state.week, i)));
+    unsub = watch(dates, function (items, stale) {
+      if (stale && !state.loaded) return;
+      state.items = items; state.loaded = true; render();
+    }, function () { state.status = "error"; state.loaded = false; render(); });
+    watchNames(dates);
+  }
+  /* Solo il titolare può leggere i nomi: se la lettura riesce, è lui. Lo decidono le regole, non la pagina. */
+  function watchNames(dates) {
+    if (!auth.currentUser) { admin = false; state.names = {}; return; }
+    unsubNames = fs.onSnapshot(fs.query(fs.collection(db, "clienti"), fs.where("giorno", "in", dates)), function (snap) {
+      state.names = {};
+      snap.docs.forEach(function (d) { state.names[d.id] = d.data().nome; });
+      admin = true; render();
+    }, function (ex) {
+      admin = false; state.names = {};
+      if (ex.code === "permission-denied") { state.msg = "Questo account non è quello dello studio."; au.signOut(auth); }
+      else render();
+    });
+  }
+  function setWeek(ws) {
+    state.saved = null;
+    state.week = ws; state.day = todayIdx();
+    subscribe(); render();
+  }
+  function showDate(key) {
+    var d = parseISO(key), ws = startOfWeek(d);
+    state.day = Math.round((d - ws) / 864e5);
+    if (iso(ws) !== iso(state.week)) { state.week = ws; subscribe(); }
+    render();
+  }
+
+  $("prev").addEventListener("click", function () { setWeek(addDays(state.week, -7)); });
+  $("next").addEventListener("click", function () { setWeek(addDays(state.week, 7)); });
+  $("today").addEventListener("click", function () { setWeek(startOfWeek(new Date())); });
+  mq.addEventListener("change", function (e) { state.wide = e.matches; render(); });
+
+  /* ---------- scheda sessione ---------- */
+  var F = {
+    scrim: $("scrim"), form: $("form"), title: $("f-title"), client: $("f-client"), act: $("f-act"),
+    date: $("f-date"), from: $("f-from"), to: $("f-to"), dur: $("f-dur"), err: $("f-err"),
+    save: $("f-save"), del: $("f-del")
+  };
+  var editing = null, armed = false, lastFocus = null;
+
+  for (var m = DAY_START * 60; m < DAY_END * 60; m += 30) F.from.append(new Option(hm(m), m));
+  CHIPS.forEach(function (c) {
+    $("chips").append(h("button", { type: "button", class: "k-" + c[0], onclick: function () { F.act.value = c[1]; F.act.focus(); } }, c[1]));
+  });
+
+  function rebuildTo(sel) {
+    var from = +F.from.value;
+    F.to.replaceChildren();
+    for (var m = from + 30; m <= DAY_END * 60; m += 30) F.to.append(new Option(hm(m), m));
+    var want = sel && sel > from ? sel : Math.min(from + 120, DAY_END * 60);
+    F.to.value = String(want);
+    updateDur();
+  }
+  function updateDur() {
+    var d = +F.to.value - +F.from.value;
+    F.dur.textContent = d > 0 ? "Durata: " + hoursFmt(d).replace(/,0$/, "") + " h" : "";
+  }
+  F.from.addEventListener("change", function () { rebuildTo(+F.to.value); });
+  F.to.addEventListener("change", updateDur);
+
+  function openForm(item, preset) {
+    if (!ready || !state.loaded) return;
+    lastFocus = document.activeElement;
+    editing = item || null;
+    armed = false;
+    F.title.textContent = item ? "Modifica sessione" : "Nuova sessione";
+    F.client.value = item ? state.names[item.id] || "" : "";
+    F.act.value = item ? item.activity : "";
+    var dateKey = item ? item.date : preset && preset.date ? preset.date
+      : iso(state.wide ? (todayIdx() === 0 && iso(addDays(state.week, 0)) !== iso(new Date()) ? state.week : addDays(state.week, todayIdx())) : addDays(state.week, state.day));
+    F.date.value = dateKey;
+    var start = item ? item.start : preset && preset.start != null ? preset.start : 14 * 60;
+    F.from.value = String(start);
+    rebuildTo(item ? item.end : start + 120);
+    F.err.textContent = "";
+    F.del.hidden = !item;
+    F.del.textContent = "Elimina";
+    F.save.disabled = false;
+    F.scrim.hidden = false;
+    F.client.focus();
+  }
+  function closeForm() {
+    F.scrim.hidden = true;
+    if (lastFocus && lastFocus.focus) { try { lastFocus.focus(); } catch (e) {} }
+  }
+  function fail(msg, el) { F.err.textContent = msg; if (el) el.focus(); }
+  function writeError(ex) {
+    if (ex instanceof Clash) return "La sala è già occupata dalle " + hm(ex.clash.start) + " alle " + hm(ex.clash.end) + ". Scegli un altro orario.";
+    var c = ex && ex.code;
+    if (c === "permission-denied") return "Prenotazione non accettata. Ricarica la pagina e riprova.";
+    if (c === "resource-exhausted") return "L’agenda ha raggiunto il limite di oggi. Riprova domani o contatta lo studio.";
+    return "Non sono riuscito a salvare. Riprova tra un momento.";
+  }
+
+  F.form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    F.err.textContent = "";
+    var client = F.client.value.trim(), act = F.act.value.trim(), date = F.date.value;
+    var s = +F.from.value, en = +F.to.value;
+    if (!client) return fail("Scrivi il nome del cliente.", F.client);
+    if (!act) return fail("Indica l’attività da svolgere.", F.act);
+    if (!date) return fail("Scegli il giorno.", F.date);
+    if (!(en > s)) return fail("L’ora di fine deve venire dopo l’inizio.", F.to);
+    var now = new Date(), today = iso(now);
+    if (!admin && (date < today || (date === today && s < now.getHours() * 60 + now.getMinutes()))) return fail("Questo orario è già passato.", F.date);
+    if (!admin && date > iso(addDays(now, 365))) return fail("Puoi prenotare al massimo un anno in anticipo.", F.date);
+    F.save.disabled = true;
+    saveItem(editing, { date: date, start: s, end: en, client: client, activity: act }).then(function () {
+      var d = parseISO(date);
+      closeForm();
+      showDate(date);
+      state.saved = DAYS[(d.getDay() + 6) % 7] + " " + d.getDate() + " " + MONTHS[d.getMonth()] + ", " + hm(s) + "–" + hm(en) + ", " + act + ".";
+      render();
+    }).catch(function (ex) { fail(writeError(ex)); }).then(function () { F.save.disabled = false; });
+  });
+
+  F.del.addEventListener("click", function () {
+    if (!armed) { armed = true; F.del.textContent = "Conferma eliminazione"; return; }
+    F.del.disabled = true;
+    deleteItem(editing).then(function () { state.saved = null; closeForm(); render(); })
+      .catch(function (ex) { fail(writeError(ex)); })
+      .then(function () { F.del.disabled = false; });
+  });
+  $("f-cancel").addEventListener("click", closeForm);
+  $("f-close").addEventListener("click", closeForm);
+  F.scrim.addEventListener("mousedown", function (e) { if (e.target === F.scrim) closeForm(); });
+  document.addEventListener("keydown", function (e) {
+    if (F.scrim.hidden) return;
+    if (e.key === "Escape") { closeForm(); return; }
+    if (e.key !== "Tab") return;
+    var f = [].filter.call(F.scrim.querySelectorAll("input,select,button"), function (x) { return !x.hidden && !x.disabled; });
+    if (!f.length) return;
+    var first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
+  $("new").addEventListener("click", function () { openForm(null, null); });
+
+  /* ---------- avvio ---------- */
+  state.day = todayIdx();
+  render();
+  setInterval(render, 60000);
+  $("login").addEventListener("click", function () {
+    if (auth.currentUser) { au.signOut(auth); return; }
+    state.msg = "";
+    au.signInWithPopup(auth, new au.GoogleAuthProvider()).catch(function (ex) {
+      if (ex.code === "auth/popup-closed-by-user" || ex.code === "auth/cancelled-popup-request") return;
+      state.msg = ex.code === "auth/unauthorized-domain"
+        ? "Questo indirizzo non è fra i domini autorizzati in Firebase."
+        : "Accesso non riuscito (" + ex.code + ").";
+      renderFoot();
+    });
+  });
+  if (typeof firebaseConfig === "undefined" || !firebaseConfig.projectId) { state.status = "config"; render(); return; }
+  Promise.all([import(SDK + "firebase-app.js"), import(SDK + "firebase-firestore.js"), import(SDK + "firebase-auth.js")]).then(function (m) {
+    var app = m[0].initializeApp(firebaseConfig);
+    fs = m[1]; db = fs.getFirestore(app);
+    au = m[2]; auth = au.getAuth(app);
+    ready = true;
+    au.onAuthStateChanged(auth, function () { subscribe(); render(); });
+  }).catch(function () { state.status = "error"; render(); });
+})();
+</script>
+</body>
+</html>
