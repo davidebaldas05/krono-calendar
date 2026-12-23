@@ -380,11 +380,19 @@ h1 {
 
   /* ---------- archivio condiviso (Firestore) ----------
      giorni/AAAA-MM-GG  pubblico:  slot {"840": id, "870": id}, tipo {id: attività}, ultima: id
-     clienti/id         privato:   nome, giorno
+     clienti/id         privato:   nome, giorno, chiave
+     La chiave resta sul dispositivo di chi prenota: solo chi la conosce può cancellare. Alla cancellazione ultima = "id:chiave".
      Ogni mezz'ora è una chiave: due prenotazioni non possono occupare la stessa. */
   var fs = null, db = null, au = null, auth = null;
   var ready = false, admin = false, unsub = null, unsubNames = null;
 
+  var MINE_KEY = "krono-mie-prenotazioni", mine = {};
+  try { mine = JSON.parse(localStorage.getItem(MINE_KEY)) || {}; } catch (e) { mine = {}; }
+  function keepMine() { try { localStorage.setItem(MINE_KEY, JSON.stringify(mine)); } catch (e) {} }
+  function isMine(id) { return Object.prototype.hasOwnProperty.call(mine, id); }
+  function newKey() {
+    return Array.from(crypto.getRandomValues(new Uint8Array(16)), function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+  }
   function Clash(x) { this.clash = x; }
   function dayToItems(date, data) {
     var slot = data && data.slot || {}, tipo = data && data.tipo || {}, out = [], cur = null;
@@ -417,6 +425,8 @@ h1 {
   /* Tutto in una transazione: se nel frattempo qualcuno prende l'orario, non si salva niente. */
   function saveItem(old, data) {
     var id = old ? old.id : fs.doc(fs.collection(db, "clienti")).id;
+    var key = !old && !admin ? newKey() : null;
+    if (key) { mine[id] = { chiave: key, nome: data.client }; keepMine(); }
     return fs.runTransaction(db, function (tx) {
       var moved = old && old.date !== data.date;
       return tx.get(dayRef(data.date)).then(function (s1) {
@@ -429,18 +439,26 @@ h1 {
           day.ultima = id;
           tx.set(dayRef(data.date), day);
           if (s2) tx.set(dayRef(old.date), without(bodyOf(s2), id));
-          tx.set(fs.doc(db, "clienti", id), { nome: data.client, giorno: data.date });
+          var person = { nome: data.client, giorno: data.date };
+          if (key) person.chiave = key;
+          if (old) tx.set(fs.doc(db, "clienti", id), person, { merge: true });
+          else tx.set(fs.doc(db, "clienti", id), person);
         });
       });
+    }).catch(function (ex) {
+      if (key && ex.code !== "unavailable" && ex.code !== "deadline-exceeded") { delete mine[id]; keepMine(); }
+      throw ex;
     });
   }
   function deleteItem(old) {
     return fs.runTransaction(db, function (tx) {
       return tx.get(dayRef(old.date)).then(function (s) {
-        tx.set(dayRef(old.date), without(bodyOf(s), old.id));
+        var day = without(bodyOf(s), old.id);
+        if (!admin) day.ultima = old.id + ":" + mine[old.id].chiave;
+        tx.set(dayRef(old.date), day);
         tx.delete(fs.doc(db, "clienti", old.id));
       });
-    });
+    }).then(function () { if (isMine(old.id)) { delete mine[old.id]; keepMine(); } });
   }
 
   /* ---------- stato e disegno ---------- */
@@ -541,12 +559,13 @@ h1 {
     });
     list.forEach(function (x) {
       var dur = x.end - x.start, short = dur < 60;
-      var name = admin ? state.names[x.id] || "Senza nome" : null;
-      var el = h(admin ? "button" : "div", {
-        class: "ev k-" + catOf(x.activity) + (short ? " short" : "") + (admin ? "" : " fixed"),
-        type: admin && "button", role: !admin && "group",
+      var own = !admin && isMine(x.id), can = admin || own;
+      var name = admin ? state.names[x.id] || "Senza nome" : own ? "La tua prenotazione" : null;
+      var el = h(can ? "button" : "div", {
+        class: "ev k-" + catOf(x.activity) + (short ? " short" : "") + (can ? "" : " fixed"),
+        type: can && "button", role: !can && "group",
         "aria-label": (name ? name + ", " : "") + x.activity + ", dalle " + hm(x.start) + " alle " + hm(x.end),
-        onclick: admin && function () { openForm(x); }
+        onclick: can && function () { openForm(x); }
       },
         h("span", { class: "t" }, hm(x.start) + "–" + hm(x.end)),
         name && h("span", { class: "c" }, name),
@@ -568,10 +587,9 @@ h1 {
 
   function renderFoot() {
     var t = state.msg ? state.msg : !ready || !state.loaded ? "" : admin ? "Accesso studio attivo: tocca una sessione per modificarla o eliminarla."
-      : "Agenda aggiornata in tempo reale. Per cambiare una prenotazione contatta lo studio.";
+      : "Agenda aggiornata in tempo reale. Per cancellare una tua prenotazione, toccala dal dispositivo con cui l’hai fatta.";
     $("login").hidden = !ready;
     $("login").textContent = auth && auth.currentUser ? "Esci" : "Accesso studio";
-    $("f-hint").hidden = admin;
     $("foot").textContent = t;
   }
 
@@ -624,7 +642,7 @@ h1 {
     date: $("f-date"), from: $("f-from"), to: $("f-to"), dur: $("f-dur"), err: $("f-err"),
     save: $("f-save"), del: $("f-del")
   };
-  var editing = null, armed = false, lastFocus = null;
+  var delLabel = "Elimina", editing = null, armed = false, lastFocus = null;
 
   for (var m = DAY_START * 60; m < DAY_END * 60; m += 30) F.from.append(new Option(hm(m), m));
   CHIPS.forEach(function (c) {
@@ -651,8 +669,13 @@ h1 {
     lastFocus = document.activeElement;
     editing = item || null;
     armed = false;
-    F.title.textContent = item ? "Modifica sessione" : "Nuova sessione";
-    F.client.value = item ? state.names[item.id] || "" : "";
+    var view = !!item && !admin;
+    F.title.textContent = view ? "La tua prenotazione" : item ? "Modifica sessione" : "Nuova sessione";
+    [F.client, F.act, F.date, F.from, F.to].forEach(function (el) { el.disabled = view; });
+    F.save.hidden = $("f-cancel").hidden = $("chips").hidden = view;
+    $("f-hint").hidden = admin || view;
+    delLabel = view ? "Cancella prenotazione" : "Elimina";
+    F.client.value = item ? view ? mine[item.id].nome : state.names[item.id] || "" : "";
     F.act.value = item ? item.activity : "";
     var dateKey = item ? item.date : preset && preset.date ? preset.date
       : iso(state.wide ? (todayIdx() === 0 && iso(addDays(state.week, 0)) !== iso(new Date()) ? state.week : addDays(state.week, todayIdx())) : addDays(state.week, state.day));
@@ -662,10 +685,10 @@ h1 {
     rebuildTo(item ? item.end : start + 120);
     F.err.textContent = "";
     F.del.hidden = !item;
-    F.del.textContent = "Elimina";
+    F.del.textContent = delLabel;
     F.save.disabled = false;
     F.scrim.hidden = false;
-    F.client.focus();
+    (view ? $("f-close") : F.client).focus();
   }
   function closeForm() {
     F.scrim.hidden = true;
@@ -697,16 +720,16 @@ h1 {
       var d = parseISO(date);
       closeForm();
       showDate(date);
-      state.saved = DAYS[(d.getDay() + 6) % 7] + " " + d.getDate() + " " + MONTHS[d.getMonth()] + ", " + hm(s) + "–" + hm(en) + ", " + act + ".";
+      state.saved = DAYS[(d.getDay() + 6) % 7] + " " + d.getDate() + " " + MONTHS[d.getMonth()] + ", " + hm(s) + "–" + hm(en) + ", " + act + "." + (admin ? "" : " Per cancellarla, toccala nell’agenda da questo dispositivo.");
       render();
     }).catch(function (ex) { fail(writeError(ex)); }).then(function () { F.save.disabled = false; });
   });
 
   F.del.addEventListener("click", function () {
-    if (!armed) { armed = true; F.del.textContent = "Conferma eliminazione"; return; }
+    if (!armed) { armed = true; F.del.textContent = admin ? "Conferma eliminazione" : "Conferma cancellazione"; return; }
     F.del.disabled = true;
     deleteItem(editing).then(function () { state.saved = null; closeForm(); render(); })
-      .catch(function (ex) { fail(writeError(ex)); })
+      .catch(function (ex) { fail(ex.code === "permission-denied" ? "Cancellazione non accettata. Ricarica la pagina e riprova." : writeError(ex)); })
       .then(function () { F.del.disabled = false; });
   });
   $("f-cancel").addEventListener("click", closeForm);
